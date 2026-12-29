@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Routa mine puzzle</title>
+<meta name="claude:search" content="Routa is a tile puzzle game for phones, playable in English, Finnish, Swedish, German, Spanish and French: steer a small mining robot through frozen ground, collect crystals, dodge falling boulders and wall-following saws, use bombs and gates, then reach the hatch. Sixteen levels, the last four brutally hard, touch stick or D-pad, rewind, map view, glowing cave graphics. In the genre of 1990s boulder-digging DOS puzzle games.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#1c0f2c">
+<style>
+@font-face{font-family:Unbounded;font-weight:800;src:url(data:font/woff2;base64,/*FONT*/) format("woff2")}
+:root{color-scheme:dark;--ink:#fff3ea;--bg:#1c0f2c;--panel:#33204c;--line:#5a3f78;--hot:#ff6b45;--gem:#62f0e2;
+  --t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;background:var(--bg);color:var(--ink);
+  font:16px/1.5 system-ui,Roboto,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+h1,h2,b,button{font-family:Unbounded,system-ui,sans-serif;font-weight:800}
+h1,h2,p{margin:0}
+button{font-size:15px;color:var(--ink);background:var(--panel);border:0;border-radius:16px;min-height:48px;padding:0 18px;cursor:pointer;
+  box-shadow:0 4px 0 #150a22;touch-action:manipulation}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 #150a22}
+button:focus-visible{outline:3px solid var(--gem);outline-offset:2px}
+button.go{background:var(--hot);color:#2a0b10;box-shadow:0 4px 0 #9c2f22}
+svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;display:block}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<canvas id="cv" aria-label="Routa"></canvas>
+
+<style>
+#hud{position:fixed;inset:calc(var(--t) + 10px) 12px auto;display:flex;gap:8px;align-items:center;pointer-events:none}
+#hud>*{pointer-events:auto}
+#hud button{width:48px;padding:0;display:grid;place-items:center;background:#33204ce0}
+.stat{display:flex;align-items:center;gap:8px;height:48px;padding:0 14px;border-radius:16px;background:#33204ce0;pointer-events:none!important;font-variant-numeric:tabular-nums}
+.stat b{font-size:19px;line-height:1}
+.stat i{width:20px;height:20px;background:var(--gem);clip-path:polygon(50% 0,100% 36%,50% 100%,0 36%)}
+.stat.open{background:var(--gem);color:#0c2b33}.stat.open i{background:#0c2b33}
+#time{margin-right:auto}
+#act{position:fixed;right:calc(18px + env(safe-area-inset-right,0px));bottom:calc(var(--b) + 26px);display:flex;gap:14px;align-items:flex-end}
+#act button{width:76px;height:76px;border-radius:50%;padding:0;display:grid;place-items:center;align-content:center;gap:2px;font:600 13px/1.1 system-ui,Roboto,sans-serif;background:#33204ce0;touch-action:none}
+#act button.on{background:var(--hot);color:#2a0b10}
+#act button[disabled]{opacity:.4}
+#act svg{width:28px;height:28px}
+#hint{position:fixed;left:16px;right:16px;bottom:calc(var(--b) + 124px);margin:auto;max-width:440px;text-align:center;padding:12px 18px;border-radius:16px;background:#fff3ea;color:#2a1438;font-weight:600;transition:opacity .4s;pointer-events:none}
+#hint.off{opacity:0}#hint.up{bottom:calc(var(--b) + 226px)}
+</style>
+<div id="hud" hidden>
+  <div class="stat" id="gems"><i></i><b id="need">0</b></div>
+  <div class="stat" id="time"><b id="clock">0:00</b></div>
+  <button id="bMap" data-l="map"><svg viewBox="0 0 24 24"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15"/></svg></button>
+  <button id="bPause" data-l="pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+</div>
+<p id="hint" class="off"></p>
+<div id="act" hidden>
+  <button id="bBomb"><svg viewBox="0 0 24 24"><circle cx="10" cy="14.500" r="7" fill="currentColor"/><path d="M15 9.500c1-3 3-4 5-3M21.500 2.500v.01M22 10v.01"/></svg><span><span data-t="bomb"></span> <span id="nBomb">0</span></span></button>
+  <button id="bGrab"><svg viewBox="0 0 24 24"><path d="M3 12h10M9 7l5 5-5 5M17 5c3 2 4 4 4 7s-1 5-4 7"/></svg><span data-t="grab"></span></button>
+</div>
+
+<style>
+.scr{position:fixed;inset:0;display:flex;flex-direction:column;padding:calc(var(--t) + 24px) 20px calc(var(--b) + 24px);touch-action:pan-y}
+#home{justify-content:flex-end;align-items:center;gap:14px;text-align:center;background:linear-gradient(#1c0f2c00 40%,#1c0f2ce6 72%)}
+#home h1{font-size:clamp(52px,17vw,104px);line-height:1;color:#fff3ea;text-shadow:0 6px 0 #9c2f22}
+#home p{max-width:32ch;font-size:17px}
+.row{display:flex;gap:10px;width:100%;max-width:420px}.row>*{flex:1}
+#home .go{font-size:19px;min-height:62px}
+#lv{background:var(--bg);overflow-y:auto}
+#lv>div,#help>div{width:100%;max-width:640px;margin:0 auto}
+.top{display:flex;align-items:center;gap:14px;margin-bottom:18px}.top h2{font-size:26px;line-height:1.1}
+.top button{width:48px;padding:0;display:grid;place-items:center}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:14px}
+#grid button{display:grid;justify-items:start;align-content:end;gap:4px;height:112px;padding:14px;text-align:left;font-size:13px;line-height:1.2;overflow:hidden;position:relative}
+#grid button b{font-size:32px;line-height:1}
+#grid .w0{background:#74406b}#grid .w1{background:#1d6874}#grid .w2{background:#94402f}#grid .w3{background:linear-gradient(#2b1a26,#a8240f)}
+#grid button[disabled]{filter:saturate(.25) brightness(.6);cursor:default}
+.st{display:flex;gap:3px}.st i{width:14px;height:14px;background:#0004;clip-path:polygon(50% 0,100% 36%,50% 100%,0 36%)}.st i.y{background:var(--gem)}
+#grid .st{position:absolute;right:12px;top:14px}
+#help{background:var(--bg);overflow-y:auto}
+#help ul{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+#help li{display:grid;grid-template-columns:56px minmax(0,1fr);gap:14px;align-items:center}
+#help canvas{position:static;width:56px;height:56px}
+#dlg{align-items:center;justify-content:center;background:#1c0f2cb8}
+#box{width:100%;max-width:360px;background:var(--panel);border-radius:28px;padding:26px 22px 24px;display:grid;gap:14px;text-align:center;box-shadow:0 10px 0 #150a22}
+#box h2{font-size:25px;line-height:1.15}
+#box button:not(.go){background:#4b3269}
+#box .st{justify-content:center;gap:10px}#box .st i{width:44px;height:44px}
+</style>
+<section id="home" class="scr">
+  <h1>Routa</h1>
+  <p data-t="tag"></p>
+  <div class="row"><button class="go" id="bPlay" data-t="play"></button></div>
+  <div class="row"><button id="bLevels" data-t="levels"></button><button id="bHelp" data-t="help"></button></div>
+  <div class="row"><button id="bLang"></button></div>
+</section>
+<section id="lv" class="scr" hidden><div>
+  <div class="top"><button data-home data-l="back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2 data-t="levels"></h2></div>
+  <div id="grid"></div></div></section>
+<section id="help" class="scr" hidden><div>
+  <div class="top"><button data-home data-l="back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2 data-t="help"></h2></div>
+  <ul id="hl"></ul></div></section>
+<section id="dlg" class="scr" hidden><div id="box" role="dialog" aria-modal="true"></div></section>
+
+<script>
+/*SIM*/
+</script>
+<script>
+/*LANG*/
+</script>
+<script>
+/*GAME*/
+</script>
+</body></html>
