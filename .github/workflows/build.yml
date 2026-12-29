@@ -1,0 +1,33 @@
+name: Build
+on:
+  push: {branches: [main], tags: ['v*']}
+  pull_request:
+  workflow_dispatch:
+permissions: {contents: read}
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Every level must be solvable, every language complete
+        run: node tools/verify.js && node tools/check-lang.js
+      - run: sudo apt-get update && sudo apt-get install -y aapt apksigner dalvik-exchange zipalign android-sdk-platform-23
+      - name: Build APK
+        env:
+          KEY_B64: ${{ secrets.ROUTA_KEYSTORE_B64 }}
+          ROUTA_STOREPASS: ${{ secrets.ROUTA_STOREPASS }}
+        run: |
+          if [ -n "$KEY_B64" ]; then echo "$KEY_B64" | base64 -d > "$RUNNER_TEMP/routa.jks"; export ROUTA_KEYSTORE="$RUNNER_TEMP/routa.jks"; fi
+          bash android/build-apk.sh
+      - uses: actions/upload-artifact@v4
+        with: {name: routa, path: dist/}
+  release:
+    if: startsWith(github.ref, 'refs/tags/v') && vars.ROUTA_SIGNED == 'true'   # never release a debug-signed APK
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions: {contents: write}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: routa, path: dist}
+      - run: gh release create "$GITHUB_REF_NAME" dist/Routa.apk --generate-notes --repo "$GITHUB_REPOSITORY"
+        env: {GH_TOKEN: "${{ github.token }}"}
